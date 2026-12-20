@@ -1,0 +1,42 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sweety-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sweety
+      POSTGRES_PASSWORD: sweety_dev_password
+      POSTGRES_DB: sweety
+    ports:
+      - "5432:5432"
+    volumes:
+      - sweety_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sweety -d sweety"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sweety-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      APP_TIMEZONE: Asia/Kolkata
+      COOKIE_SECURE: "false"
+      DATABASE_URL: postgresql://sweety:sweety_dev_password@postgres:5432/sweety
+      SESSION_SECRET: sweety-docker-dev-secret-change-in-production-32chars
+      CLIENT_ORIGIN: http://localhost:4000
+      SEED_ON_BOOT: "true"
+    ports:
+      - "4000:4000"
+
+volumes:
+  sweety_pgdata:
