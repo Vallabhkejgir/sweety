@@ -1,6 +1,8 @@
-import { AlertCircle, Calendar, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { AlertCircle, Bell, Calendar, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { remindersApi } from '../../api/reminders.js';
 import { Modal } from '../../components/Modal.jsx';
 import { StatCard } from '../../components/StatCard.jsx';
 import {
@@ -24,6 +26,11 @@ export function DashboardPage() {
   const { data: user } = useCurrentUser();
   const [selectedDate, setSelectedDate] = useState(today);
   const { data: dailyReport, isLoading, error } = useDailyReport(selectedDate);
+  const { data: remindersData } = useQuery({
+    queryKey: ['reminders', 'mine'],
+    queryFn: () => remindersApi.getMyReminders(),
+  });
+  const latestReminder = remindersData?.reminders?.[0] || null;
 
   const createMutation = useCreateReading();
   const updateMutation = useUpdateReading();
@@ -150,6 +157,12 @@ export function DashboardPage() {
             <span>
               You can add only 4 readings per day. You can still edit or delete any reading below.
             </span>
+          </div>
+        )}
+        {!isDayFull && latestReminder && latestReminder.reminderDate === selectedDate && (
+          <div className="mt-3 flex items-start gap-2 rounded-lg bg-teal-50 border border-teal-200 px-3 py-2 text-xs text-teal-800">
+            <Bell className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>{latestReminder.message}</span>
           </div>
         )}
       </div>

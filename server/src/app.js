@@ -8,10 +8,13 @@ import session from 'express-session';
 import helmet from 'helmet';
 import { pool, query } from './config/db.js';
 import { env } from './config/env.js';
+import { checkRedisHealth } from './config/redis.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { originCheck } from './middleware/originCheck.js';
 import { authRouter } from './modules/auth/auth.routes.js';
+import { doctorRouter } from './modules/doctor/doctor.routes.js';
 import { readingsRouter } from './modules/readings/readings.routes.js';
+import { remindersRouter } from './modules/reminders/reminders.routes.js';
 import { reportsRouter } from './modules/reports/reports.routes.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -67,12 +70,15 @@ export function createApp() {
 
   app.get('/api/health', async (_req, res) => {
     await query('SELECT 1');
-    return res.status(200).json({ status: 'ok', db: 'connected' });
+    const redis = await checkRedisHealth();
+    return res.status(200).json({ status: 'ok', db: 'connected', redis });
   });
 
   app.use('/api/auth', authRouter);
   app.use('/api/readings', readingsRouter);
   app.use('/api/reports', reportsRouter);
+  app.use('/api/reminders', remindersRouter);
+  app.use('/api/doctor', doctorRouter);
 
   app.use('/api', (_req, res) => {
     return res.status(404).json({

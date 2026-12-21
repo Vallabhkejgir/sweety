@@ -35,8 +35,9 @@ export function LoginPage() {
     }
 
     try {
-      await loginMutation.mutateAsync(parsed.data);
-      navigate('/', { replace: true });
+      const data = await loginMutation.mutateAsync(parsed.data);
+      const nextPath = data?.user?.role === 'DOCTOR' ? '/doctor' : '/';
+      navigate(nextPath, { replace: true });
     } catch (err) {
       setFormError(err.message || 'Unable to sign in.');
       if (err.fieldErrors) setFieldErrors(err.fieldErrors);
@@ -134,6 +135,12 @@ export function LoginPage() {
             Create one
           </Link>
         </p>
+
+        <div className="mt-5 rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600 space-y-1">
+          <p className="font-medium text-slate-700">Demo accounts (password: DemoPass123!)</p>
+          <p>Patient: <span className="font-mono">demo@sweety.app</span></p>
+          <p>Doctor: <span className="font-mono">doctor@sweety.app</span></p>
+        </div>
       </div>
     </div>
   );
