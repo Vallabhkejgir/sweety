@@ -3,6 +3,7 @@ import {
   formatDuplicateSlotMessage,
 } from '../../constants/readings.js';
 import { AppError } from '../../utils/AppError.js';
+import { invalidateUserReportCache } from '../reports/reports.cache.js';
 import {
   deleteReadingRecord,
   findReadingByIdForUser,
@@ -45,7 +46,9 @@ export async function createReading(userId, { readingDate, timeSlot, glucoseValu
   assertDayCapacityAndSlot(existingRows, timeSlot);
 
   try {
-    return await insertReading({ userId, readingDate, timeSlot, glucoseValue });
+    const created = await insertReading({ userId, readingDate, timeSlot, glucoseValue });
+    await invalidateUserReportCache(userId);
+    return created;
   } catch (err) {
     if (err && err.code === '23505') {
       throw await resolveUniqueConflictError(userId, readingDate, timeSlot);
@@ -80,13 +83,15 @@ export async function updateReading(userId, readingId, patch) {
   assertDayCapacityAndSlot(otherRowsOnTargetDay, nextSlot);
 
   try {
-    return await updateReadingRecord({
+    const updated = await updateReadingRecord({
       userId,
       readingId,
       readingDate: nextDate,
       timeSlot: nextSlot,
       glucoseValue: nextValue,
     });
+    await invalidateUserReportCache(userId);
+    return updated;
   } catch (err) {
     if (err && err.code === '23505') {
       throw await resolveUniqueConflictError(userId, nextDate, nextSlot, readingId);
@@ -100,4 +105,5 @@ export async function deleteReading(userId, readingId) {
   if (!deleted) {
     throw new AppError(404, 'NOT_FOUND', 'Reading not found.');
   }
+  await invalidateUserReportCache(userId);
 }

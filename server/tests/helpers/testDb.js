@@ -12,7 +12,9 @@ export async function ensureTestSchema() {
 
 export async function resetTestDb() {
   await ensureTestSchema();
-  await pool.query('TRUNCATE TABLE readings, users, session RESTART IDENTITY CASCADE');
+  await pool.query(
+    'TRUNCATE TABLE reminder_logs, doctor_patients, readings, users, session RESTART IDENTITY CASCADE'
+  );
 }
 
 export async function closeTestDb() {
