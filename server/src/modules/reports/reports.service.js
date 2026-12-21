@@ -4,6 +4,7 @@ import {
   getMonthToDateRange,
   getPreviousMonthRange,
 } from '../../utils/date.js';
+import { getCachedReport, setCachedReport } from './reports.cache.js';
 import { getAggregateStats, getReadingsInRange } from './reports.repo.js';
 
 function buildDailySeries(startDate, endDate, readings) {
@@ -52,49 +53,86 @@ function buildDailySeries(startDate, endDate, readings) {
   });
 }
 
-export async function getDailyReport(userId, date) {
-  const [stats, readings] = await Promise.all([
-    getAggregateStats(userId, date, date),
-    getReadingsInRange(userId, date, date),
-  ]);
+async function resolveWithCache(userId, type, date, computeFn) {
+  const cached = await getCachedReport(userId, type, date);
+  if (cached.status === 'HIT' && cached.data) {
+    return { report: cached.data, cacheStatus: 'HIT' };
+  }
 
-  return {
-    type: 'daily',
-    startDate: date,
-    endDate: date,
-    stats,
-    readings,
-  };
+  const report = await computeFn();
+
+  if (cached.status === 'MISS') {
+    await setCachedReport(userId, type, date, report);
+    return { report, cacheStatus: 'MISS' };
+  }
+
+  return { report, cacheStatus: 'BYPASS' };
+}
+
+export async function getDailyReportWithCache(userId, date) {
+  return resolveWithCache(userId, 'daily', date, async () => {
+    const [stats, readings] = await Promise.all([
+      getAggregateStats(userId, date, date),
+      getReadingsInRange(userId, date, date),
+    ]);
+
+    return {
+      type: 'daily',
+      startDate: date,
+      endDate: date,
+      stats,
+      readings,
+    };
+  });
+}
+
+export async function getMonthToDateReportWithCache(userId, date) {
+  return resolveWithCache(userId, 'month-to-date', date, async () => {
+    const { startDate, endDate } = getMonthToDateRange(date);
+    const [stats, readings] = await Promise.all([
+      getAggregateStats(userId, startDate, endDate),
+      getReadingsInRange(userId, startDate, endDate),
+    ]);
+
+    return {
+      type: 'month-to-date',
+      startDate,
+      endDate,
+      stats,
+      dailySeries: buildDailySeries(startDate, endDate, readings),
+    };
+  });
+}
+
+export async function getMonthlyReportWithCache(userId, date) {
+  return resolveWithCache(userId, 'monthly', date, async () => {
+    const { startDate, endDate } = getPreviousMonthRange(date);
+    const [stats, readings] = await Promise.all([
+      getAggregateStats(userId, startDate, endDate),
+      getReadingsInRange(userId, startDate, endDate),
+    ]);
+
+    return {
+      type: 'monthly',
+      startDate,
+      endDate,
+      stats,
+      dailySeries: buildDailySeries(startDate, endDate, readings),
+    };
+  });
+}
+
+export async function getDailyReport(userId, date) {
+  const { report } = await getDailyReportWithCache(userId, date);
+  return report;
 }
 
 export async function getMonthToDateReport(userId, date) {
-  const { startDate, endDate } = getMonthToDateRange(date);
-  const [stats, readings] = await Promise.all([
-    getAggregateStats(userId, startDate, endDate),
-    getReadingsInRange(userId, startDate, endDate),
-  ]);
-
-  return {
-    type: 'month-to-date',
-    startDate,
-    endDate,
-    stats,
-    dailySeries: buildDailySeries(startDate, endDate, readings),
-  };
+  const { report } = await getMonthToDateReportWithCache(userId, date);
+  return report;
 }
 
 export async function getMonthlyReport(userId, date) {
-  const { startDate, endDate } = getPreviousMonthRange(date);
-  const [stats, readings] = await Promise.all([
-    getAggregateStats(userId, startDate, endDate),
-    getReadingsInRange(userId, startDate, endDate),
-  ]);
-
-  return {
-    type: 'monthly',
-    startDate,
-    endDate,
-    stats,
-    dailySeries: buildDailySeries(startDate, endDate, readings),
-  };
+  const { report } = await getMonthlyReportWithCache(userId, date);
+  return report;
 }

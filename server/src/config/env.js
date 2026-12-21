@@ -40,6 +40,13 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .optional()
     .transform((v) => v === 'true'),
+  REDIS_URL: z.string().trim().optional().default(''),
+  REPORT_CACHE_TTL_SECONDS: z.coerce.number().int().min(10).max(86400).default(300),
+  ENABLE_REMINDER_WORKER: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+  REMINDER_CRON: z.string().trim().min(1).default('0 20 * * *'),
 });
 
 const parsed = envSchema.safeParse(process.env);

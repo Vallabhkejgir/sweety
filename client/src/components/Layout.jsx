@@ -1,17 +1,32 @@
-import { Activity, BarChart3, History, LayoutDashboard, LogOut } from 'lucide-react';
+import {
+  Activity,
+  BarChart3,
+  History,
+  LayoutDashboard,
+  LogOut,
+  Users,
+} from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useCurrentUser, useLogout } from '../features/auth/useAuth.js';
 
-const navItems = [
+const patientNavItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/history', label: 'History', icon: History },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
+];
+
+const doctorNavItems = [
+  { to: '/doctor', label: 'Patients', icon: Users, end: false },
 ];
 
 export function Layout() {
   const { data: user } = useCurrentUser();
   const logoutMutation = useLogout();
   const navigate = useNavigate();
+
+  const isDoctor = user?.role === 'DOCTOR';
+  const navItems = isDoctor ? doctorNavItems : patientNavItems;
+  const homePath = isDoctor ? '/doctor' : '/';
 
   async function handleLogout() {
     await logoutMutation.mutateAsync();
@@ -23,7 +38,7 @@ export function Layout() {
       <header className="sticky top-0 z-30 bg-white border-b border-slate-200">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-6">
-            <NavLink to="/" className="flex items-center gap-2">
+            <NavLink to={homePath} className="flex items-center gap-2">
               <div className="h-8 w-8 rounded-lg bg-teal-600 text-white flex items-center justify-center">
                 <Activity className="h-4 w-4" />
               </div>
@@ -53,9 +68,18 @@ export function Layout() {
 
           <div className="flex items-center gap-3">
             {user && (
-              <span className="hidden md:inline text-sm text-slate-600">
-                {user.name}
-              </span>
+              <div className="hidden md:flex items-center gap-2">
+                <span className="text-sm text-slate-600">{user.name}</span>
+                <span
+                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+                    isDoctor
+                      ? 'bg-teal-50 text-teal-700 border border-teal-200'
+                      : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  {isDoctor ? 'Doctor' : 'Patient'}
+                </span>
+              </div>
             )}
             <button
               type="button"

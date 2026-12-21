@@ -17,12 +17,40 @@ const DEMO_USERS = [
     name: 'Aarav Sharma',
     email: 'demo@sweety.app',
     password: 'DemoPass123!',
+    role: 'PATIENT',
+    seedReadings: true,
+    todaySlots: 2,
+  },
+  {
+    name: 'Priya Nair',
+    email: 'priya@sweety.app',
+    password: 'DemoPass123!',
+    role: 'PATIENT',
+    seedReadings: true,
+    todaySlots: 3,
   },
   {
     name: 'Alex Verma',
     email: 'alex@sweety.app',
     password: 'DemoPass123!',
+    role: 'PATIENT',
+    seedReadings: true,
+    todaySlots: 2,
   },
+  {
+    name: 'Dr. Meera Kulkarni',
+    email: 'doctor@sweety.app',
+    password: 'DemoPass123!',
+    role: 'DOCTOR',
+    seedReadings: false,
+    todaySlots: 0,
+  },
+];
+
+// Assign Aarav and Priya to Dr. Meera; leave Alex unassigned for isolation testing
+const DEMO_ASSIGNMENTS = [
+  { doctorEmail: 'doctor@sweety.app', patientEmail: 'demo@sweety.app' },
+  { doctorEmail: 'doctor@sweety.app', patientEmail: 'priya@sweety.app' },
 ];
 
 function deterministicOffset(seed, spread) {
@@ -30,7 +58,7 @@ function deterministicOffset(seed, spread) {
   return hash - spread;
 }
 
-function buildReadingsForUser(today, userOffset = 0) {
+function buildReadingsForUser(today, userOffset = 0, todaySlots = 2) {
   const readings = [];
   const prevRange = getPreviousMonthRange(today);
   const mtdRange = getMonthToDateRange(today);
@@ -69,20 +97,23 @@ function buildReadingsForUser(today, userOffset = 0) {
     }
   });
 
-  // Month-to-date: include full 4/4 days and leave 2 open slots on today for interactive testing
+  // Month-to-date: include full 4/4 days and leave open slots today for interactive & reminder testing
   mtdDates.forEach((date, idx) => {
     const base = 100 + idx + userOffset * 11;
     if (date === today) {
-      readings.push({
-        date,
-        slot: 'MORNING_FASTING',
-        value: 104 + userOffset * 6,
-      });
-      readings.push({
-        date,
-        slot: 'AFTER_BREAKFAST',
-        value: 138 + userOffset * 8,
-      });
+      const todayTemplates = [
+        { slot: 'MORNING_FASTING', value: 104 + userOffset * 6 },
+        { slot: 'AFTER_BREAKFAST', value: 138 + userOffset * 8 },
+        { slot: 'AFTER_LUNCH', value: 162 + userOffset * 7 },
+        { slot: 'AFTER_DINNER', value: 134 + userOffset * 5 },
+      ];
+      for (let s = 0; s < Math.min(todaySlots, todayTemplates.length); s += 1) {
+        readings.push({
+          date,
+          slot: todayTemplates[s].slot,
+          value: todayTemplates[s].value,
+        });
+      }
       return;
     }
 
@@ -122,24 +153,31 @@ export async function seedDatabase(dbPool = pool) {
   const today = getTodayInTimezone();
 
   const summary = [];
+  const userIdsByEmail = new Map();
 
   for (let i = 0; i < DEMO_USERS.length; i += 1) {
     const demo = DEMO_USERS[i];
     const passwordHash = await bcrypt.hash(demo.password, 12);
 
     await dbPool.query(
-      `INSERT INTO users (name, email, password_hash)
-       VALUES ($1, $2, $3)
-       ON CONFLICT (email) DO NOTHING`,
-      [demo.name, demo.email, passwordHash]
+      `INSERT INTO users (name, email, password_hash, role)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (email) DO UPDATE SET role = EXCLUDED.role`,
+      [demo.name, demo.email, passwordHash, demo.role]
     );
 
     const userRes = await dbPool.query('SELECT id FROM users WHERE email = $1', [
       demo.email,
     ]);
     const userId = userRes.rows[0].id;
+    userIdsByEmail.set(demo.email, userId);
 
-    const entries = buildReadingsForUser(today, i);
+    if (!demo.seedReadings) {
+      summary.push({ email: demo.email, role: demo.role, attempted: 0, inserted: 0 });
+      continue;
+    }
+
+    const entries = buildReadingsForUser(today, i, demo.todaySlots);
     let inserted = 0;
 
     for (const entry of entries) {
@@ -152,7 +190,25 @@ export async function seedDatabase(dbPool = pool) {
       inserted += res.rowCount;
     }
 
-    summary.push({ email: demo.email, attempted: entries.length, inserted });
+    summary.push({
+      email: demo.email,
+      role: demo.role,
+      attempted: entries.length,
+      inserted,
+    });
+  }
+
+  for (const assignment of DEMO_ASSIGNMENTS) {
+    const doctorId = userIdsByEmail.get(assignment.doctorEmail);
+    const patientId = userIdsByEmail.get(assignment.patientEmail);
+    if (doctorId && patientId) {
+      await dbPool.query(
+        `INSERT INTO doctor_patients (doctor_id, patient_id)
+         VALUES ($1, $2)
+         ON CONFLICT (doctor_id, patient_id) DO NOTHING`,
+        [doctorId, patientId]
+      );
+    }
   }
 
   return summary;
@@ -166,10 +222,13 @@ if (isCli) {
     .then((summary) => {
       for (const row of summary) {
         console.log(
-          `Seeded ${row.email}: ${row.inserted} new readings (${row.attempted} total defined).`
+          `Seeded ${row.email} (${row.role}): ${row.inserted} new readings (${row.attempted} total defined).`
         );
       }
-      console.log('Demo credentials: demo@sweety.app / DemoPass123! (and alex@sweety.app / DemoPass123!)');
+      console.log(
+        'Demo patient credentials: demo@sweety.app / DemoPass123!, priya@sweety.app / DemoPass123!, alex@sweety.app / DemoPass123! (unassigned)'
+      );
+      console.log('Demo doctor credentials:  doctor@sweety.app / DemoPass123! (assigned Aarav & Priya)');
     })
     .catch((err) => {
       console.error('Seed failed:', err);

@@ -12,6 +12,7 @@
     "start": "npm run start --prefix server",
     "db:migrate": "npm run db:migrate --prefix server",
     "db:seed": "npm run db:seed --prefix server",
+    "job:reminders": "npm run job:reminders --prefix server",
     "test:server": "npm test --prefix server",
     "test:client": "npm test --prefix client",
     "test": "npm run test:server && npm run test:client"

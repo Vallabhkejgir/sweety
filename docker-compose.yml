@@ -4,15 +4,29 @@ services:
     container_name: sweety-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: sweety
-      POSTGRES_PASSWORD: sweety_dev_password
-      POSTGRES_DB: sweety
+      POSTGRES_USER: ${POSTGRES_USER:-sweety}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sweety_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-sweety}
     ports:
       - "5432:5432"
     volumes:
       - sweety_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sweety -d sweety"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sweety} -d ${POSTGRES_DB:-sweety}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: sweety-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - sweety_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -26,17 +40,24 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       NODE_ENV: production
       PORT: 4000
-      APP_TIMEZONE: Asia/Kolkata
-      COOKIE_SECURE: "false"
-      DATABASE_URL: postgresql://sweety:sweety_dev_password@postgres:5432/sweety
-      SESSION_SECRET: sweety-docker-dev-secret-change-in-production-32chars
-      CLIENT_ORIGIN: http://localhost:4000
-      SEED_ON_BOOT: "true"
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Kolkata}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-sweety}:${POSTGRES_PASSWORD:-sweety_dev_password}@postgres:5432/${POSTGRES_DB:-sweety}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      REPORT_CACHE_TTL_SECONDS: ${REPORT_CACHE_TTL_SECONDS:-300}
+      ENABLE_REMINDER_WORKER: ${ENABLE_REMINDER_WORKER:-true}
+      REMINDER_CRON: ${REMINDER_CRON:-0 20 * * *}
+      SESSION_SECRET: ${SESSION_SECRET:-sweety-docker-dev-secret-change-in-production-32chars}
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:4000}
+      SEED_ON_BOOT: ${SEED_ON_BOOT:-true}
     ports:
       - "4000:4000"
 
 volumes:
   sweety_pgdata:
+  sweety_redisdata:
