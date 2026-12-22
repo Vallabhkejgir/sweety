@@ -79,7 +79,15 @@ describe('Readings API & Validation Rules', () => {
     expect(emptyStr.status).toBe(400);
     expect(emptyStr.body.error.message).toBe('Please enter a glucose value.');
 
-    // Decimal and negative
+    const whitespaceOnly = await agent.post('/api/readings').send({
+      readingDate: today,
+      timeSlot: 'MORNING_FASTING',
+      glucoseValue: '    ',
+    });
+    expect(whitespaceOnly.status).toBe(400);
+    expect(whitespaceOnly.body.error.message).toBe('Please enter a glucose value.');
+
+    // Decimal (numeric and string) and non-integer types
     const decimal = await agent.post('/api/readings').send({
       readingDate: today,
       timeSlot: 'MORNING_FASTING',
@@ -87,6 +95,14 @@ describe('Readings API & Validation Rules', () => {
     });
     expect(decimal.status).toBe(400);
     expect(decimal.body.error.message).toBe('Please enter a whole number.');
+
+    const decimalString = await agent.post('/api/readings').send({
+      readingDate: today,
+      timeSlot: 'MORNING_FASTING',
+      glucoseValue: '125.5',
+    });
+    expect(decimalString.status).toBe(400);
+    expect(decimalString.body.error.message).toBe('Please enter a whole number.');
 
     const tooLow = await agent.post('/api/readings').send({
       readingDate: today,
@@ -208,6 +224,58 @@ describe('Readings API & Validation Rules', () => {
 
     const statuses = [resA.status, resB.status].sort();
     expect(statuses).toEqual([201, 409]);
+    const conflictRes = resA.status === 409 ? resA : resB;
+    expect(conflictRes.body.error.code).toBe('DUPLICATE_SLOT');
+  });
+
+  it('serializes concurrent create and move requests so a day cannot race past 4 readings or duplicate a slot', async () => {
+    const { agent } = await createAuthenticatedAgent(app);
+
+    // Seed 3 slots on today and 1 reading on yesterday
+    await agent.post('/api/readings').send({
+      readingDate: today,
+      timeSlot: 'MORNING_FASTING',
+      glucoseValue: 98,
+    });
+    await agent.post('/api/readings').send({
+      readingDate: today,
+      timeSlot: 'AFTER_BREAKFAST',
+      glucoseValue: 132,
+    });
+    await agent.post('/api/readings').send({
+      readingDate: today,
+      timeSlot: 'AFTER_LUNCH',
+      glucoseValue: 148,
+    });
+    const yRes = await agent.post('/api/readings').send({
+      readingDate: yesterday,
+      timeSlot: 'AFTER_DINNER',
+      glucoseValue: 128,
+    });
+
+    // Concurrently create AFTER_DINNER on today AND move yesterday's reading onto today
+    const [createRes, moveRes] = await Promise.all([
+      agent.post('/api/readings').send({
+        readingDate: today,
+        timeSlot: 'AFTER_DINNER',
+        glucoseValue: 136,
+      }),
+      agent.patch(`/api/readings/${yRes.body.reading.id}`).send({
+        readingDate: today,
+        timeSlot: 'AFTER_DINNER',
+      }),
+    ]);
+
+    const statuses = [createRes.status, moveRes.status].sort();
+    expect(statuses[0]).toBeGreaterThanOrEqual(200);
+    expect(statuses[0]).toBeLessThan(300);
+    expect(statuses[1]).toBe(409);
+
+    const conflict = createRes.status === 409 ? createRes : moveRes;
+    expect(conflict.body.error.code).toBe('DAILY_LIMIT_EXCEEDED');
+
+    const dayList = await agent.get(`/api/readings?from=${today}&to=${today}`);
+    expect(dayList.body.data).toHaveLength(4);
   });
 
   it('enforces Rule 5 (future date prevention) and rejects invalid calendar dates', async () => {

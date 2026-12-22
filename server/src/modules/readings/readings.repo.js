@@ -22,7 +22,16 @@ function mapReading(row) {
   };
 }
 
-export async function findReadingsForDay(userId, readingDate, excludeId = null) {
+export async function lockUserForReadings(userId, dbClient = { query }) {
+  await dbClient.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [userId]);
+}
+
+export async function findReadingsForDay(
+  userId,
+  readingDate,
+  excludeId = null,
+  dbClient = { query }
+) {
   const params = [userId, readingDate];
   let sql = `
     SELECT id, reading_date, time_slot, glucose_value, created_at, updated_at
@@ -35,12 +44,12 @@ export async function findReadingsForDay(userId, readingDate, excludeId = null) 
   }
   sql += ` ORDER BY ${SLOT_ORDER_SQL} ASC`;
 
-  const result = await query(sql, params);
+  const result = await dbClient.query(sql, params);
   return result.rows.map(mapReading);
 }
 
-export async function findReadingByIdForUser(userId, readingId) {
-  const result = await query(
+export async function findReadingByIdForUser(userId, readingId, dbClient = { query }) {
+  const result = await dbClient.query(
     `SELECT id, reading_date, time_slot, glucose_value, created_at, updated_at
      FROM readings
      WHERE id = $1 AND user_id = $2`,
@@ -49,8 +58,11 @@ export async function findReadingByIdForUser(userId, readingId) {
   return mapReading(result.rows[0]);
 }
 
-export async function insertReading({ userId, readingDate, timeSlot, glucoseValue }) {
-  const result = await query(
+export async function insertReading(
+  { userId, readingDate, timeSlot, glucoseValue },
+  dbClient = { query }
+) {
+  const result = await dbClient.query(
     `INSERT INTO readings (user_id, reading_date, time_slot, glucose_value)
      VALUES ($1, $2, $3, $4)
      RETURNING id, reading_date, time_slot, glucose_value, created_at, updated_at`,
@@ -59,14 +71,11 @@ export async function insertReading({ userId, readingDate, timeSlot, glucoseValu
   return mapReading(result.rows[0]);
 }
 
-export async function updateReadingRecord({
-  userId,
-  readingId,
-  readingDate,
-  timeSlot,
-  glucoseValue,
-}) {
-  const result = await query(
+export async function updateReadingRecord(
+  { userId, readingId, readingDate, timeSlot, glucoseValue },
+  dbClient = { query }
+) {
+  const result = await dbClient.query(
     `UPDATE readings
      SET reading_date = $3,
          time_slot = $4,
