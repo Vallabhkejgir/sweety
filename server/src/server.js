@@ -17,20 +17,40 @@ const server = app.listen(env.PORT, () => {
         );
       })
       .catch((err) => {
-        console.warn('Unable to start BullMQ reminder worker:', err?.message || err);
+        console.warn('Unable to start BullMQ reminder worker:', err?.message || 'Startup error');
       });
   }
 });
 
-function shutdown(signal) {
+let isShuttingDown = false;
+
+async function shutdown(signal) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+
   console.log(`Received ${signal}; shutting down gracefully...`);
-  server.close(async () => {
-    await stopReminderWorker();
-    await closeRedisClient();
-    await pool.end();
-    process.exit(0);
+  const forceExitTimer = setTimeout(() => {
+    process.exit(1);
+  }, 10_000);
+  forceExitTimer.unref();
+
+  await new Promise((resolve) => {
+    server.close(() => resolve());
   });
+
+  await Promise.allSettled([stopReminderWorker(), closeRedisClient()]);
+  try {
+    await pool.end();
+  } catch {
+    // Ignore pool shutdown error if already closed
+  }
+  clearTimeout(forceExitTimer);
+  process.exit(0);
 }
 
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => {
+  void shutdown('SIGINT');
+});
+process.on('SIGTERM', () => {
+  void shutdown('SIGTERM');
+});

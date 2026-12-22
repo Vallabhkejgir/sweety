@@ -61,6 +61,6 @@ doctorRouter.get('/reminders', async (req, res) => {
 });
 
 doctorRouter.post('/reminders/run', async (req, res) => {
-  const data = await triggerDoctorReminderRun(req.body);
+  const data = await triggerDoctorReminderRun(req.session.userId, req.body);
   return res.status(200).json(data);
 });

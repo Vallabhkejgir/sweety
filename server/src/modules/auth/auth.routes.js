@@ -1,10 +1,19 @@
 import { Router } from 'express';
+import { env } from '../../config/env.js';
 import { authRateLimiter } from '../../middleware/rateLimit.js';
 import { requireAuth } from '../../middleware/requireAuth.js';
 import { loginSchema, registerSchema } from './auth.schema.js';
 import { authenticateUser, getCurrentUser, registerUser } from './auth.service.js';
 
 export const authRouter = Router();
+
+function clearSessionCookie(res) {
+  res.clearCookie('sweety.sid', {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: env.isProd && Boolean(env.COOKIE_SECURE),
+  });
+}
 
 function establishSession(req, userId) {
   return new Promise((resolve, reject) => {
@@ -35,12 +44,12 @@ authRouter.post('/login', authRateLimiter, async (req, res) => {
 
 authRouter.post('/logout', (req, res, next) => {
   if (!req.session) {
-    res.clearCookie('sweety.sid');
+    clearSessionCookie(res);
     return res.status(204).end();
   }
   req.session.destroy((err) => {
     if (err) return next(err);
-    res.clearCookie('sweety.sid');
+    clearSessionCookie(res);
     return res.status(204).end();
   });
 });

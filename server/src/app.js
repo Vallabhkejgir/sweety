@@ -22,6 +22,35 @@ const __dirname = path.dirname(__filename);
 
 const PgSession = connectPgSimple(session);
 
+export function buildContentSecurityPolicy(currentEnv = env) {
+  return {
+    useDefaults: true,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", 'data:', 'blob:'],
+      fontSrc: ["'self'", 'data:'],
+      connectSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'none'"],
+      upgradeInsecureRequests:
+        currentEnv.isProd && Boolean(currentEnv.COOKIE_SECURE) ? [] : null,
+    },
+  };
+}
+
+export function getSessionCookieOptions(currentEnv = env) {
+  return {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: currentEnv.isProd && Boolean(currentEnv.COOKIE_SECURE),
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  };
+}
+
 export function createApp() {
   const app = express();
 
@@ -31,7 +60,7 @@ export function createApp() {
 
   app.use(
     helmet({
-      contentSecurityPolicy: false,
+      contentSecurityPolicy: buildContentSecurityPolicy(env),
     })
   );
 
@@ -57,12 +86,7 @@ export function createApp() {
       secret: env.SESSION_SECRET,
       resave: false,
       saveUninitialized: false,
-      cookie: {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: env.isProd && Boolean(env.COOKIE_SECURE),
-        maxAge: 7 * 24 * 60 * 60 * 1000,
-      },
+      cookie: getSessionCookieOptions(env),
     })
   );
 
@@ -94,8 +118,10 @@ export function createApp() {
   const indexHtmlPath = path.join(clientDistDir, 'index.html');
   if (fs.existsSync(indexHtmlPath)) {
     app.use(express.static(clientDistDir));
-    app.get('/{*splat}', (_req, res) => {
-      res.sendFile(indexHtmlPath);
+    app.get('/{*splat}', (_req, res, next) => {
+      res.sendFile('index.html', { root: clientDistDir }, (err) => {
+        if (err) next(err);
+      });
     });
   }
 

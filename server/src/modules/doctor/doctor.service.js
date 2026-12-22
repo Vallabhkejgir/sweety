@@ -110,7 +110,7 @@ export async function getDoctorReminders(doctorId) {
   return { reminders };
 }
 
-export async function triggerDoctorReminderRun(body = {}) {
+export async function triggerDoctorReminderRun(doctorId, body = {}) {
   const { date } = reminderRunBodySchema.parse(body || {});
-  return enqueueDailyReminderJob({ date });
+  return enqueueDailyReminderJob({ date, doctorId });
 }

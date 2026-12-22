@@ -62,7 +62,9 @@ async function resolveWithCache(userId, type, date, computeFn) {
   const report = await computeFn();
 
   if (cached.status === 'MISS') {
-    await setCachedReport(userId, type, date, report);
+    await setCachedReport(userId, type, date, report, {
+      snapshot: cached.snapshot,
+    });
     return { report, cacheStatus: 'MISS' };
   }
 

@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { authApi } from '../../api/auth.js';
+import { queryKeys } from '../../queryKeys.js';
 
 export function useCurrentUser() {
   return useQuery({
-    queryKey: ['auth', 'me'],
+    queryKey: queryKeys.auth.me(),
     queryFn: async () => {
       try {
         const res = await authApi.me();
@@ -24,7 +25,7 @@ export function useLogin() {
     mutationFn: authApi.login,
     onSuccess: (data) => {
       queryClient.clear();
-      queryClient.setQueryData(['auth', 'me'], data.user);
+      queryClient.setQueryData(queryKeys.auth.me(), data.user);
     },
   });
 }
@@ -35,7 +36,7 @@ export function useRegister() {
     mutationFn: authApi.register,
     onSuccess: (data) => {
       queryClient.clear();
-      queryClient.setQueryData(['auth', 'me'], data.user);
+      queryClient.setQueryData(queryKeys.auth.me(), data.user);
     },
   });
 }
@@ -44,9 +45,10 @@ export function useLogout() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: authApi.logout,
-    onSuccess: () => {
+    onSettled: () => {
+      queryClient.cancelQueries();
       queryClient.clear();
-      queryClient.setQueryData(['auth', 'me'], null);
+      queryClient.setQueryData(queryKeys.auth.me(), null);
     },
   });
 }
