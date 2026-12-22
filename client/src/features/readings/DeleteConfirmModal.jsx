@@ -1,3 +1,4 @@
+import { Button } from '../../components/Button.jsx';
 import { Modal } from '../../components/Modal.jsx';
 import { TIME_SLOT_LABELS } from '../../constants/readings.js';
 import { formatDisplayDate } from '../../utils/date.js';
@@ -23,21 +24,12 @@ export function DeleteConfirmModal({ reading, isDeleting, onConfirm, onCancel })
             ?
           </p>
           <div className="flex items-center justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={onCancel}
-              className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
-            >
+            <Button variant="secondary" onClick={onCancel} disabled={isDeleting}>
               Cancel
-            </button>
-            <button
-              type="button"
-              onClick={onConfirm}
-              disabled={isDeleting}
-              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60 cursor-pointer"
-            >
+            </Button>
+            <Button variant="danger" onClick={onConfirm} disabled={isDeleting}>
               {isDeleting ? 'Deleting...' : 'Delete'}
-            </button>
+            </Button>
           </div>
         </div>
       )}
