@@ -145,4 +145,84 @@ describe('Reports API', () => {
     });
     expect(res.body.readings).toEqual([]);
   });
+
+  it('calculates report averages across individual readings rather than averaging daily averages', async () => {
+    const { agent } = await createAuthenticatedAgent(app);
+
+    // Day 1: four readings of 100 mg/dl -> daily average = 100
+    for (const slot of [
+      'MORNING_FASTING',
+      'AFTER_BREAKFAST',
+      'AFTER_LUNCH',
+      'AFTER_DINNER',
+    ]) {
+      await agent.post('/api/readings').send({
+        readingDate: '2026-10-01',
+        timeSlot: slot,
+        glucoseValue: 100,
+      });
+    }
+
+    // Day 2: one reading of 200 mg/dl -> daily average = 200
+    await agent.post('/api/readings').send({
+      readingDate: '2026-10-02',
+      timeSlot: 'MORNING_FASTING',
+      glucoseValue: 200,
+    });
+
+    // True individual average = (400 + 200) / 5 = 120.0 (NOT (100 + 200) / 2 = 150.0)
+    const res = await agent.get('/api/reports/month-to-date?date=2026-10-03');
+    expect(res.status).toBe(200);
+    expect(res.body.stats).toEqual({
+      count: 5,
+      highest: 200,
+      lowest: 100,
+      average: 120,
+    });
+
+    // Missing day 2026-10-03 must remain null, never 0
+    const missingDay = res.body.dailySeries.find((d) => d.date === '2026-10-03');
+    expect(missingDay).toEqual({
+      date: '2026-10-03',
+      average: null,
+      highest: null,
+      lowest: null,
+      count: 0,
+      slots: {
+        MORNING_FASTING: null,
+        AFTER_BREAKFAST: null,
+        AFTER_LUNCH: null,
+        AFTER_DINNER: null,
+      },
+    });
+  });
+
+  it('handles leap-year February (29 days) vs non-leap February (28 days) in previous-month reports', async () => {
+    const { agent } = await createAuthenticatedAgent(app);
+
+    await agent.post('/api/readings').send({
+      readingDate: '2024-02-29',
+      timeSlot: 'MORNING_FASTING',
+      glucoseValue: 118,
+    });
+    await agent.post('/api/readings').send({
+      readingDate: '2025-02-28',
+      timeSlot: 'AFTER_DINNER',
+      glucoseValue: 134,
+    });
+
+    const leapRes = await agent.get('/api/reports/monthly?date=2024-03-10');
+    expect(leapRes.status).toBe(200);
+    expect(leapRes.body.startDate).toBe('2024-02-01');
+    expect(leapRes.body.endDate).toBe('2024-02-29');
+    expect(leapRes.body.dailySeries).toHaveLength(29);
+    expect(leapRes.body.stats.average).toBe(118);
+
+    const nonLeapRes = await agent.get('/api/reports/monthly?date=2025-03-10');
+    expect(nonLeapRes.status).toBe(200);
+    expect(nonLeapRes.body.startDate).toBe('2025-02-01');
+    expect(nonLeapRes.body.endDate).toBe('2025-02-28');
+    expect(nonLeapRes.body.dailySeries).toHaveLength(28);
+    expect(nonLeapRes.body.stats.average).toBe(134);
+  });
 });
