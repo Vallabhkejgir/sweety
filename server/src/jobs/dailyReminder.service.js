@@ -18,28 +18,55 @@ function mapReminderRow(row) {
 
 export async function runDailyReminderCheck({
   date = getTodayInTimezone(),
+  doctorId = null,
   jobId = null,
   logger = console,
 } = {}) {
-  const totalRes = await query(
-    `SELECT COUNT(*)::int AS total
-     FROM users
-     WHERE role = 'PATIENT'`
-  );
+  const totalRes = doctorId
+    ? await query(
+        `SELECT COUNT(*)::int AS total
+         FROM users u
+         INNER JOIN doctor_patients dp
+           ON dp.patient_id = u.id
+          AND dp.doctor_id = $1
+         WHERE u.role = 'PATIENT'`,
+        [doctorId]
+      )
+    : await query(
+        `SELECT COUNT(*)::int AS total
+         FROM users
+         WHERE role = 'PATIENT'`
+      );
   const checkedPatients = totalRes.rows[0]?.total ?? 0;
 
-  const incompleteRes = await query(
-    `SELECT u.id, u.name, u.email, COUNT(r.id)::int AS reading_count
-     FROM users u
-     LEFT JOIN readings r
-       ON r.user_id = u.id
-      AND r.reading_date = $1
-     WHERE u.role = 'PATIENT'
-     GROUP BY u.id, u.name, u.email
-     HAVING COUNT(r.id) < $2
-     ORDER BY u.email ASC`,
-    [date, MAX_READINGS_PER_DAY]
-  );
+  const incompleteRes = doctorId
+    ? await query(
+        `SELECT u.id, u.name, u.email, COUNT(r.id)::int AS reading_count
+         FROM users u
+         INNER JOIN doctor_patients dp
+           ON dp.patient_id = u.id
+          AND dp.doctor_id = $3
+         LEFT JOIN readings r
+           ON r.user_id = u.id
+          AND r.reading_date = $1
+         WHERE u.role = 'PATIENT'
+         GROUP BY u.id, u.name, u.email
+         HAVING COUNT(r.id) < $2
+         ORDER BY u.email ASC`,
+        [date, MAX_READINGS_PER_DAY, doctorId]
+      )
+    : await query(
+        `SELECT u.id, u.name, u.email, COUNT(r.id)::int AS reading_count
+         FROM users u
+         LEFT JOIN readings r
+           ON r.user_id = u.id
+          AND r.reading_date = $1
+         WHERE u.role = 'PATIENT'
+         GROUP BY u.id, u.name, u.email
+         HAVING COUNT(r.id) < $2
+         ORDER BY u.email ASC`,
+        [date, MAX_READINGS_PER_DAY]
+      );
 
   let remindersLogged = 0;
   let skippedExisting = 0;

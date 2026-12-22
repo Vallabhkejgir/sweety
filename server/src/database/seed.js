@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcrypt';
 import { pool } from '../config/db.js';
+import { env } from '../config/env.js';
 import {
   enumerateDates,
   getMonthToDateRange,
@@ -148,7 +149,11 @@ function buildReadingsForUser(today, userOffset = 0, todaySlots = 2) {
   return readings;
 }
 
-export async function seedDatabase(dbPool = pool) {
+export async function seedDatabase(dbPool = pool, { nodeEnv = env.NODE_ENV } = {}) {
+  if (nodeEnv === 'production') {
+    throw new Error('Demo database seeding is disabled in production.');
+  }
+
   await runMigrations(dbPool);
   const today = getTodayInTimezone();
 

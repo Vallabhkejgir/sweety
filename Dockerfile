@@ -21,4 +21,4 @@ COPY --from=client-builder /app/client/dist ./client/dist
 
 EXPOSE 4000
 
-CMD ["sh", "-c", "node server/src/database/migrate.js && if [ \"$SEED_ON_BOOT\" = \"true\" ]; then node server/src/database/seed.js; fi && node server/src/server.js"]
+CMD ["sh", "-c", "node server/src/database/migrate.js && node server/src/server.js"]

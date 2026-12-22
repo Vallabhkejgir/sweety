@@ -190,12 +190,23 @@ describe('Doctor Role & Assigned Patient Reports API', () => {
     expect(monthlyRes.status).toBe(200);
     expect(monthlyRes.body.stats.average).toBe(148);
 
-    // Unassigned patient report is strictly blocked with 403
+    // Warm unassigned patient's own daily report in Redis first, then confirm doctor is STILL blocked with 403 before any cache read
+    const warmUnassigned = await unassignedPatient.agent.get(
+      '/api/reports/daily?date=2026-10-15'
+    );
+    expect(warmUnassigned.status).toBe(200);
+    const hitUnassigned = await unassignedPatient.agent.get(
+      '/api/reports/daily?date=2026-10-15'
+    );
+    expect(hitUnassigned.headers['x-cache']).toBe('HIT');
+
+    // Unassigned patient report is strictly blocked with 403 even when cached
     const unassignedRes = await doctorAgent.get(
       `/api/doctor/patients/${unassignedPatient.user.id}/reports/daily?date=2026-10-15`
     );
     expect(unassignedRes.status).toBe(403);
     expect(unassignedRes.body.error.code).toBe('PATIENT_NOT_ASSIGNED');
+    expect(unassignedRes.headers['x-cache']).toBeUndefined();
 
     // Malformed UUID returns 400
     const badIdRes = await doctorAgent.get(
@@ -226,7 +237,16 @@ describe('Doctor Role & Assigned Patient Reports API', () => {
       .send({ date: '2026-10-15' });
     expect(runRes.status).toBe(200);
     expect(runRes.body.mode).toBe('inline');
-    expect(runRes.body.result.remindersLogged).toBe(2);
+    // Doctor-triggered reminder run is restricted strictly to assigned patients
+    expect(runRes.body.result.checkedPatients).toBe(1);
+    expect(runRes.body.result.incompletePatients).toBe(1);
+    expect(runRes.body.result.remindersLogged).toBe(1);
+
+    const unassignedLogs = await query(
+      'SELECT COUNT(*)::int AS cnt FROM reminder_logs WHERE user_id = $1',
+      [unassignedPatient.user.id]
+    );
+    expect(unassignedLogs.rows[0].cnt).toBe(0);
 
     const remindersRes = await doctorAgent.get('/api/doctor/reminders');
     expect(remindersRes.status).toBe(200);

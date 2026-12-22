@@ -8,6 +8,22 @@ export const REMINDER_QUEUE_NAME = 'sweety-daily-reminders';
 export const REMINDER_JOB_NAME = 'daily-reminder-check';
 export const REMINDER_SCHEDULER_ID = 'daily-glucose-reminder';
 
+export const REMINDER_JOB_OPTIONS = {
+  attempts: 3,
+  backoff: {
+    type: 'exponential',
+    delay: 2000,
+  },
+  removeOnComplete: {
+    count: 100,
+    age: 24 * 60 * 60,
+  },
+  removeOnFail: {
+    count: 200,
+    age: 7 * 24 * 60 * 60,
+  },
+};
+
 let queueInstance = null;
 let workerInstance = null;
 let queueConnection = null;
@@ -22,10 +38,7 @@ function ensureQueue() {
     queueConnection = createBullMqConnection();
     queueInstance = new Queue(REMINDER_QUEUE_NAME, {
       connection: queueConnection,
-      defaultJobOptions: {
-        removeOnComplete: 50,
-        removeOnFail: 50,
-      },
+      defaultJobOptions: REMINDER_JOB_OPTIONS,
     });
   }
 
@@ -45,8 +58,10 @@ export async function startReminderWorker() {
       REMINDER_QUEUE_NAME,
       async (job) => {
         const date = job.data?.date || getTodayInTimezone();
+        const doctorId = job.data?.doctorId || null;
         return runDailyReminderCheck({
           date,
+          doctorId,
           jobId: job.id ? String(job.id) : null,
         });
       },
@@ -58,7 +73,10 @@ export async function startReminderWorker() {
 
     workerInstance.on('failed', (job, err) => {
       if (!env.isTest) {
-        console.error(`[BullMQ:${REMINDER_QUEUE_NAME}] Job ${job?.id} failed:`, err?.message || err);
+        console.error(
+          `[BullMQ:${REMINDER_QUEUE_NAME}] Job ${job?.id} (attempt ${job?.attemptsMade ?? 1}) failed:`,
+          err?.message || 'Worker job failure'
+        );
       }
     });
   }
@@ -72,21 +90,25 @@ export async function startReminderWorker() {
     {
       name: REMINDER_JOB_NAME,
       data: {},
-      opts: {
-        removeOnComplete: 50,
-        removeOnFail: 50,
-      },
+      opts: REMINDER_JOB_OPTIONS,
     }
   );
 
   return { queue, worker: workerInstance };
 }
 
-export async function enqueueDailyReminderJob({ date = getTodayInTimezone() } = {}) {
+export async function enqueueDailyReminderJob({
+  date = getTodayInTimezone(),
+  doctorId = null,
+} = {}) {
   if (isRedisConfigured() && !env.isTest) {
     try {
       const queue = ensureQueue();
-      const job = await queue.add(REMINDER_JOB_NAME, { date });
+      const job = await queue.add(
+        REMINDER_JOB_NAME,
+        { date, ...(doctorId ? { doctorId } : {}) },
+        REMINDER_JOB_OPTIONS
+      );
       return {
         mode: 'queued',
         jobId: String(job.id),
@@ -96,7 +118,7 @@ export async function enqueueDailyReminderJob({ date = getTodayInTimezone() } = 
       if (!env.isTest) {
         console.warn(
           `[BullMQ:${REMINDER_QUEUE_NAME}] Redis queue unavailable; falling back to inline check:`,
-          err?.message || err
+          err?.message || 'Queue unavailable'
         );
       }
     }
@@ -104,6 +126,7 @@ export async function enqueueDailyReminderJob({ date = getTodayInTimezone() } = 
 
   const result = await runDailyReminderCheck({
     date,
+    doctorId,
     jobId: 'inline-fallback',
     logger: env.isTest ? { info() {} } : console,
   });

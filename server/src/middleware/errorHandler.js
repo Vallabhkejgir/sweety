@@ -19,6 +19,15 @@ function formatZodError(err) {
   return { primaryMessage, fieldErrors };
 }
 
+export function sanitizeLogMessage(raw) {
+  return String(raw || '')
+    .replace(
+      /((?:redis|rediss|postgres|postgresql):\/\/[^:\s/]*:)([^@\s]+)(@)/gi,
+      '$1[REDACTED]$3'
+    )
+    .replace(/(password|secret|token)\s*[:=]\s*\S+/gi, '$1=[REDACTED]');
+}
+
 export function errorHandler(err, _req, res, _next) {
   if (err instanceof AppError) {
     const body = {
@@ -82,7 +91,7 @@ export function errorHandler(err, _req, res, _next) {
   }
 
   if (!env.isTest) {
-    console.error('[Sweety API Error]', err?.message || err);
+    console.error('[Sweety API Error]', sanitizeLogMessage(err?.message || 'Unexpected error'));
   }
 
   return res.status(500).json({

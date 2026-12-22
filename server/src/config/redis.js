@@ -4,12 +4,19 @@ import { env } from './env.js';
 let redisClient = null;
 let lastErrorLoggedAt = 0;
 
+function redactSensitiveText(raw) {
+  return String(raw || '').replace(
+    /((?:redis|rediss|postgres|postgresql):\/\/[^:\s/]*:)([^@\s]+)(@)/gi,
+    '$1[REDACTED]$3'
+  );
+}
+
 function logRedisWarning(context, err) {
   if (env.isTest) return;
   const now = Date.now();
   if (now - lastErrorLoggedAt > 15_000) {
     lastErrorLoggedAt = now;
-    console.warn(`[Redis:${context}] ${err?.message || err}`);
+    console.warn(`[Redis:${context}] ${redactSensitiveText(err?.message || err)}`);
   }
 }
 
