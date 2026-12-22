@@ -1,23 +1,32 @@
 import { apiFetch } from './client.js';
 
 export const doctorApi = {
-  getPatients() {
-    return apiFetch('/api/doctor/patients');
+  getPatients(options = {}) {
+    return apiFetch('/api/doctor/patients', options);
   },
-  getPatientDailyReport(patientId, date) {
+  getPatientDailyReport(patientId, date, options = {}) {
     const query = date ? `?date=${encodeURIComponent(date)}` : '';
-    return apiFetch(`/api/doctor/patients/${patientId}/reports/daily${query}`);
+    return apiFetch(
+      `/api/doctor/patients/${patientId}/reports/daily${query}`,
+      options
+    );
   },
-  getPatientMonthToDateReport(patientId, date) {
+  getPatientMonthToDateReport(patientId, date, options = {}) {
     const query = date ? `?date=${encodeURIComponent(date)}` : '';
-    return apiFetch(`/api/doctor/patients/${patientId}/reports/month-to-date${query}`);
+    return apiFetch(
+      `/api/doctor/patients/${patientId}/reports/month-to-date${query}`,
+      options
+    );
   },
-  getPatientMonthlyReport(patientId, date) {
+  getPatientMonthlyReport(patientId, date, options = {}) {
     const query = date ? `?date=${encodeURIComponent(date)}` : '';
-    return apiFetch(`/api/doctor/patients/${patientId}/reports/monthly${query}`);
+    return apiFetch(
+      `/api/doctor/patients/${patientId}/reports/monthly${query}`,
+      options
+    );
   },
-  getReminders() {
-    return apiFetch('/api/doctor/reminders');
+  getReminders(options = {}) {
+    return apiFetch('/api/doctor/reminders', options);
   },
   runReminders(date) {
     return apiFetch('/api/doctor/reminders/run', {

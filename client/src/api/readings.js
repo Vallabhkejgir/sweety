@@ -1,7 +1,7 @@
 import { apiFetch } from './client.js';
 
 export const readingsApi = {
-  list: (params = {}) => {
+  list: (params = {}, options = {}) => {
     const search = new URLSearchParams();
     for (const [key, val] of Object.entries(params)) {
       if (val !== undefined && val !== null && val !== '') {
@@ -9,7 +9,7 @@ export const readingsApi = {
       }
     }
     const qs = search.toString();
-    return apiFetch(`/api/readings${qs ? `?${qs}` : ''}`);
+    return apiFetch(`/api/readings${qs ? `?${qs}` : ''}`, options);
   },
   create: (payload) =>
     apiFetch('/api/readings', { method: 'POST', body: payload }),

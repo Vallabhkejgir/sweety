@@ -1,7 +1,7 @@
 import { apiFetch } from './client.js';
 
 export const remindersApi = {
-  getMyReminders() {
-    return apiFetch('/api/reminders');
+  getMyReminders(options = {}) {
+    return apiFetch('/api/reminders', options);
   },
 };
