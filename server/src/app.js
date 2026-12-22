@@ -118,8 +118,10 @@ export function createApp() {
   const indexHtmlPath = path.join(clientDistDir, 'index.html');
   if (fs.existsSync(indexHtmlPath)) {
     app.use(express.static(clientDistDir));
-    app.get('/{*splat}', (_req, res) => {
-      res.sendFile(indexHtmlPath);
+    app.get('/{*splat}', (_req, res, next) => {
+      res.sendFile('index.html', { root: clientDistDir }, (err) => {
+        if (err) next(err);
+      });
     });
   }
 

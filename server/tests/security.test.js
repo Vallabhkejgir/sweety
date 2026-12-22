@@ -27,6 +27,11 @@ describe('Security, Environment Hardening & BullMQ Configuration', () => {
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("frame-ancestors 'none'");
 
+    const spaRes = await request(app).get('/login');
+    if (spaRes.status === 200) {
+      expect(spaRes.headers['content-type']).toContain('text/html');
+    }
+
     const httpsProdCsp = buildContentSecurityPolicy({
       isProd: true,
       COOKIE_SECURE: true,
