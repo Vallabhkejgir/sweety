@@ -1,0 +1,74 @@
+name: Sweety CI
+
+on:
+  push:
+    branches: [main, 'fm/**']
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-build:
+    name: Test & Build (Node 22 + Postgres 16 + Redis 7)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+          POSTGRES_DB: sweety_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d sweety_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      NODE_ENV: test
+      APP_TIMEZONE: Asia/Kolkata
+      DATABASE_URL: postgresql://postgres:postgres_ci_password@localhost:5432/sweety_test
+      TEST_DATABASE_URL: postgresql://postgres:postgres_ci_password@localhost:5432/sweety_test
+      REDIS_URL: redis://localhost:6379
+      SESSION_SECRET: ci-test-session-secret-at-least-32-characters-long
+      CLIENT_ORIGIN: http://localhost:5173
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install root, server, and client dependencies
+        run: |
+          npm ci
+          npm ci --prefix server
+          npm ci --prefix client
+
+      - name: Run database migrations
+        run: npm run db:migrate
+
+      - name: Run backend tests (PostgreSQL + Redis)
+        run: npm run test:server
+
+      - name: Run frontend tests
+        run: npm run test:client
+
+      - name: Build production frontend bundle
+        run: npm run build
